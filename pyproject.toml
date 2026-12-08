@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "secretsniff"
+dynamic = ["version"]
+description = "Scan files for accidentally committed secrets"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Jinxas0" }]
+dependencies = []
+
+[project.scripts]
+secretsniff = "secretsniff.cli:main"
+
+[tool.setuptools]
+packages = ["secretsniff"]
+
+[tool.setuptools.dynamic]
+version = { attr = "secretsniff.__version__" }
