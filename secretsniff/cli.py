@@ -10,6 +10,7 @@ from collections import Counter
 from typing import List, Optional, Sequence, TextIO
 
 from . import __version__
+from .ignore import DEFAULT_IGNORE_FILE, IgnoreRules
 from .rules import ENTROPY_RULE_IDS
 from .scanner import (
     DEFAULT_MAX_SIZE,
@@ -50,6 +51,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         metavar="PATTERN",
         help="Skip files or directories matching this glob (repeatable).",
+    )
+    parser.add_argument(
+        "--ignore-file",
+        metavar="FILE",
+        help=f"Path to an ignore file (default: {DEFAULT_IGNORE_FILE} in the current directory).",
     )
     parser.add_argument(
         "--max-size",
@@ -146,6 +152,25 @@ def format_json(result: ScanResult) -> str:
     return json.dumps(payload, indent=2)
 
 
+def _load_ignore_rules(explicit_path: Optional[str]) -> IgnoreRules:
+    if explicit_path:
+        try:
+            return IgnoreRules.from_file(explicit_path)
+        except OSError as exc:
+            raise ScannerError(
+                f"cannot read ignore file {explicit_path}: {exc}"
+            ) from exc
+    default_path = os.path.join(os.getcwd(), DEFAULT_IGNORE_FILE)
+    if os.path.isfile(default_path):
+        try:
+            return IgnoreRules.from_file(default_path)
+        except OSError as exc:
+            raise ScannerError(
+                f"cannot read ignore file {default_path}: {exc}"
+            ) from exc
+    return IgnoreRules()
+
+
 def _write(stream: TextIO, text: str) -> None:
     payload = text + "\n"
     try:
@@ -174,8 +199,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     disabled = set(ENTROPY_RULE_IDS) if args.no_entropy else set()
 
     try:
+        ignore_rules = _load_ignore_rules(args.ignore_file)
         result = scan_paths(
             args.paths or ["."],
+            ignore_rules=ignore_rules,
             excludes=args.exclude,
             max_size=args.max_size,
             disabled_rules=disabled,

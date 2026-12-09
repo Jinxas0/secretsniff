@@ -7,6 +7,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Iterable, Iterator, List, Optional, Sequence, Tuple
 
+from .ignore import IgnoreRules
 from .rules import Finding, scan_lines
 
 DEFAULT_EXCLUDED_DIRS = frozenset(
@@ -117,10 +118,14 @@ def _read_scannable(path: str, max_size: int) -> Optional[str]:
 def _scan_file(
     full_path: str,
     display_path: str,
+    ignores: IgnoreRules,
     max_size: int,
     disabled_rules: Iterable[str],
     result: ScanResult,
+    apply_ignore: bool,
 ) -> None:
+    if apply_ignore and ignores.matches(display_path):
+        return
     text = _read_scannable(full_path, max_size)
     if text is None:
         return
@@ -131,23 +136,34 @@ def _scan_file(
 def scan_paths(
     paths: Sequence[str],
     *,
+    ignore_rules: Optional[IgnoreRules] = None,
     excludes: Sequence[str] = (),
     max_size: int = DEFAULT_MAX_SIZE,
     disabled_rules: Iterable[str] = (),
 ) -> ScanResult:
     """Scan files and directories on disk.
 
-    Explicitly listed files are always scanned. Files discovered by walking a
-    directory are filtered by *excludes* and the default excluded folders.
+    Explicitly listed files are always scanned, even if an ignore rule matches
+    them. Files discovered by walking a directory are filtered by *ignore_rules*
+    and *excludes*.
     """
     result = ScanResult()
+    ignores = ignore_rules or IgnoreRules()
     for raw_path in paths:
         target = os.path.abspath(raw_path)
         if not os.path.exists(target):
             raise ScannerError(f"path does not exist: {raw_path}")
         if os.path.isfile(target):
             display = _norm_rel(os.path.normpath(raw_path))
-            _scan_file(target, display, max_size, disabled_rules, result)
+            _scan_file(
+                target,
+                display,
+                ignores,
+                max_size,
+                disabled_rules,
+                result,
+                apply_ignore=False,
+            )
         elif os.path.isdir(target):
             norm = os.path.normpath(raw_path)
             if norm == "." or os.path.isabs(norm):
@@ -155,7 +171,15 @@ def scan_paths(
             else:
                 prefix = _norm_rel(norm).rstrip("/") + "/"
             for full_path, rel in _iter_directory(target, excludes):
-                _scan_file(full_path, prefix + rel, max_size, disabled_rules, result)
+                _scan_file(
+                    full_path,
+                    prefix + rel,
+                    ignores,
+                    max_size,
+                    disabled_rules,
+                    result,
+                    apply_ignore=True,
+                )
         else:
             raise ScannerError(f"not a file or directory: {raw_path}")
     result.findings.sort(key=lambda f: (f.path, f.line, f.column, f.rule_id))
