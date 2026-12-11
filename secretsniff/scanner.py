@@ -1,9 +1,10 @@
-"""Filesystem scanning for secretsniff."""
+"""Filesystem and git-index scanning for secretsniff."""
 
 from __future__ import annotations
 
 import fnmatch
 import os
+import subprocess
 from dataclasses import dataclass, field
 from typing import Iterable, Iterator, List, Optional, Sequence, Tuple
 
@@ -182,5 +183,63 @@ def scan_paths(
                 )
         else:
             raise ScannerError(f"not a file or directory: {raw_path}")
+    result.findings.sort(key=lambda f: (f.path, f.line, f.column, f.rule_id))
+    return result
+
+
+def _run_git(args: Sequence[str], cwd: Optional[str] = None) -> "subprocess.CompletedProcess[bytes]":
+    return subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+
+def _git_toplevel(root: str) -> str:
+    try:
+        completed = _run_git(["-C", root, "rev-parse", "--show-toplevel"])
+    except FileNotFoundError as exc:
+        raise ScannerError(
+            "git executable not found; --staged requires git on PATH"
+        ) from exc
+    if completed.returncode != 0:
+        raise ScannerError(f"not a git repository: {root}")
+    return completed.stdout.decode("utf-8", errors="replace").strip()
+
+
+def scan_staged(
+    root: str = ".",
+    *,
+    ignore_rules: Optional[IgnoreRules] = None,
+    max_size: int = DEFAULT_MAX_SIZE,
+    disabled_rules: Iterable[str] = (),
+) -> ScanResult:
+    """Scan the content staged in the git index under *root*."""
+    top = _git_toplevel(root)
+    ignores = ignore_rules or IgnoreRules()
+    completed = _run_git(
+        ["-C", top, "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"]
+    )
+    if completed.returncode != 0:
+        message = completed.stderr.decode("utf-8", errors="replace").strip()
+        raise ScannerError(f"git diff failed: {message or 'unknown error'}")
+    result = ScanResult()
+    raw_paths = completed.stdout.decode("utf-8", errors="surrogateescape").split("\x00")
+    for rel in raw_paths:
+        if not rel or ignores.matches(rel):
+            continue
+        blob = _run_git(["-C", top, "show", f":{rel}"])
+        if blob.returncode != 0:
+            continue
+        data = blob.stdout
+        if len(data) > max_size:
+            continue
+        text = _decode_scannable(data)
+        if text is None:
+            continue
+        result.files_scanned += 1
+        result.findings.extend(scan_lines(text, rel, disabled_rules))
     result.findings.sort(key=lambda f: (f.path, f.line, f.column, f.rule_id))
     return result

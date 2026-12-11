@@ -17,6 +17,7 @@ from .scanner import (
     ScanResult,
     ScannerError,
     scan_paths,
+    scan_staged,
 )
 
 _COLORS = {"high": "\033[1;31m", "medium": "\033[33m"}
@@ -29,7 +30,7 @@ _GREEN = "\033[32m"
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="secretsniff",
-        description="Find accidentally committed secrets in files.",
+        description="Find accidentally committed secrets in files and staged git changes.",
     )
     parser.add_argument(
         "paths",
@@ -38,12 +39,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Files or directories to scan (default: current directory).",
     )
     parser.add_argument(
+        "--staged",
+        action="store_true",
+        help="Scan files staged in the git index instead of the working tree.",
+    )
+    parser.add_argument(
         "--json", action="store_true", help="Print findings as JSON."
     )
     parser.add_argument(
         "--no-entropy",
         action="store_true",
-        help="Disable the keyword rules that rely on entropy checks.",
+        help="Disable the keyword and bearer-token rules that rely on entropy checks.",
     )
     parser.add_argument(
         "--exclude",
@@ -189,6 +195,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
     if args.max_size < 1:
         parser.error("--max-size must be a positive number of bytes")
+    if args.staged and len(args.paths) > 1:
+        parser.error("--staged accepts at most one PATH")
 
     color = (
         not args.no_color
@@ -200,13 +208,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     try:
         ignore_rules = _load_ignore_rules(args.ignore_file)
-        result = scan_paths(
-            args.paths or ["."],
-            ignore_rules=ignore_rules,
-            excludes=args.exclude,
-            max_size=args.max_size,
-            disabled_rules=disabled,
-        )
+        if args.staged:
+            root = args.paths[0] if args.paths else "."
+            result = scan_staged(
+                root,
+                ignore_rules=ignore_rules,
+                max_size=args.max_size,
+                disabled_rules=disabled,
+            )
+        else:
+            result = scan_paths(
+                args.paths or ["."],
+                ignore_rules=ignore_rules,
+                excludes=args.exclude,
+                max_size=args.max_size,
+                disabled_rules=disabled,
+            )
     except (ScannerError, OSError) as exc:
         _write(sys.stderr, f"secretsniff: error: {exc}")
         return 2

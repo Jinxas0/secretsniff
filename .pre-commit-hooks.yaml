@@ -1,0 +1,7 @@
+- id: secretsniff
+  name: secretsniff
+  description: Scan staged changes for accidentally committed secrets
+  entry: secretsniff --staged
+  language: python
+  types: [text]
+  pass_filenames: false
