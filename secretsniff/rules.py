@@ -118,9 +118,21 @@ _RULES: Tuple[Rule, ...] = (
         ),
     ),
     Rule(
+        "gitlab-token",
+        "GitLab personal access token",
+        re.compile(r"\bglpat-[A-Za-z0-9_\-]{20,}\b"),
+    ),
+    Rule(
         "slack-token",
         "Slack token",
         re.compile(r"\bxox[baprs]-[A-Za-z0-9\-]{10,}\b"),
+    ),
+    Rule(
+        "slack-webhook",
+        "Slack incoming webhook URL",
+        re.compile(
+            r"https://hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]+"
+        ),
     ),
     Rule(
         "stripe-key",
@@ -128,11 +140,83 @@ _RULES: Tuple[Rule, ...] = (
         re.compile(r"\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{20,}\b"),
     ),
     Rule(
+        "google-api-key",
+        "Google API key",
+        re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b"),
+    ),
+    Rule(
+        "google-oauth-client-secret",
+        "Google OAuth client secret",
+        re.compile(r"\bGOCSPX-[A-Za-z0-9_\-]{20,}\b"),
+    ),
+    Rule(
+        "sendgrid-api-key",
+        "SendGrid API key",
+        re.compile(r"\bSG\.[A-Za-z0-9_\-]{16,}\.[A-Za-z0-9_\-]{16,}\b"),
+    ),
+    Rule(
+        "npm-token",
+        "npm access token",
+        re.compile(r"\bnpm_[A-Za-z0-9]{30,}\b"),
+    ),
+    Rule(
+        "pypi-token",
+        "PyPI API token",
+        re.compile(r"\bpypi-AgEIcHlwaS5vcmc[A-Za-z0-9_\-]{20,}\b"),
+    ),
+    Rule(
+        "openai-api-key",
+        "OpenAI API key",
+        re.compile(r"\bsk-(?!ant-)(?:proj-|svcacct-|admin-)?[A-Za-z0-9_\-]{20,}\b"),
+    ),
+    Rule(
+        "anthropic-api-key",
+        "Anthropic API key",
+        re.compile(r"\bsk-ant-[A-Za-z0-9_\-]{20,}\b"),
+    ),
+    Rule(
         "private-key",
         "Private key block",
         re.compile(
             r"-----BEGIN (?:[A-Z0-9]+ )*(?:PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----"
         ),
+    ),
+    Rule(
+        "jwt",
+        "JSON Web Token",
+        re.compile(
+            r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b"
+        ),
+        severity="medium",
+    ),
+    Rule(
+        "url-credentials",
+        "Credentials embedded in a URL",
+        re.compile(
+            r"\b[a-z][a-z0-9+.\-]*://[^/\s:@\"']+:[^/\s:@\"']+@[^\s/\"']+",
+            re.IGNORECASE,
+        ),
+        severity="medium",
+    ),
+    Rule(
+        "telegram-bot-token",
+        "Telegram bot token",
+        re.compile(r"\b\d{8,10}:[A-Za-z0-9_\-]{35}\b"),
+    ),
+    Rule(
+        "discord-webhook",
+        "Discord webhook URL",
+        re.compile(
+            r"https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_\-]{30,}"
+        ),
+    ),
+    Rule(
+        "bearer-token",
+        "Bearer token",
+        re.compile(r"\bBearer\s+([A-Za-z0-9_\-\.=]{20,})"),
+        severity="medium",
+        group=1,
+        min_entropy=3.0,
     ),
     Rule(
         "generic-secret",
